@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Idea Inbox</title>
+  <meta name="theme-color" content="#14161a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ideas">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Idea Inbox</h1>
+    <button id="menuBtn" class="icon-btn" aria-label="Menu">⋯</button>
+  </header>
+
+  <section class="capture">
+    <textarea id="ideaText" rows="2" placeholder="What's the idea? (try “call Mike tomorrow !”)"></textarea>
+    <div id="photoPreview" class="photo-preview" hidden>
+      <img id="photoImg" alt="">
+      <button id="photoRemove" class="chip" aria-label="Remove photo">✕</button>
+    </div>
+    <div id="hint" class="hint" hidden></div>
+    <div class="capture-row">
+      <button id="micBtn" class="big-btn" aria-label="Speak">🎤<span>Speak</span></button>
+      <label class="big-btn" aria-label="Photo">📷<span>Photo</span>
+        <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
+      </label>
+      <div class="prio-pick" role="radiogroup" aria-label="Priority">
+        <button data-p="1" class="prio-opt">Low</button>
+        <button data-p="2" class="prio-opt on">Normal</button>
+        <button data-p="3" class="prio-opt">High</button>
+      </div>
+      <button id="saveBtn" class="save-btn">Save</button>
+    </div>
+  </section>
+
+  <nav class="tabs">
+    <button data-view="focus" class="tab on">Focus</button>
+    <button data-view="all" class="tab">All open</button>
+    <button data-view="done" class="tab">Done</button>
+  </nav>
+
+  <div id="sortRow" class="sort-row" hidden>
+    Sort by
+    <button data-sort="date" class="chip on">Date</button>
+    <button data-sort="priority" class="chip">Priority</button>
+  </div>
+
+  <main id="list"></main>
+
+  <dialog id="menu">
+    <h2>Settings</h2>
+    <label class="row">Resurface open ideas after
+      <select id="resurfaceDays">
+        <option value="1">1 day</option><option value="2">2 days</option>
+        <option value="3">3 days</option><option value="5">5 days</option>
+        <option value="7">7 days</option>
+      </select>
+    </label>
+    <p class="muted">Your ideas are saved only on this phone. Make a backup now and then.</p>
+    <button id="exportBtn" class="wide">⬇️ Download backup</button>
+    <label class="wide as-btn">⬆️ Restore from backup
+      <input id="importInput" type="file" accept="application/json,.json" hidden>
+    </label>
+    <button id="closeMenu" class="wide primary">Close</button>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
