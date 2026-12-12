@@ -1,1 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#2563eb"/><circle cx="256" cy="256" r="170" fill="#fff" opacity=".14"/><rect x="206" y="110" width="100" height="190" rx="50" fill="#fff"/><path d="M156 250a100 100 0 0 0 200 0" fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round"/><path d="M256 350v54M206 410h100" stroke="#fff" stroke-width="26" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b5cf6"/><stop offset=".55" stop-color="#7c3aed"/><stop offset="1" stop-color="#c026d3"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".42" r=".5">
+      <stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#fbbf24"/>
+    </radialGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#3b0764" flood-opacity=".35"/></filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="420" cy="80" r="140" fill="#fff" opacity=".07"/>
+  <g filter="url(#sh)" fill="#fff">
+    <!-- cloud-shaped thought bubble -->
+    <circle cx="190" cy="215" r="82"/><circle cx="270" cy="170" r="92"/><circle cx="345" cy="220" r="78"/>
+    <circle cx="300" cy="285" r="72"/><circle cx="205" cy="290" r="66"/>
+    <rect x="170" y="200" width="200" height="110" rx="40"/>
+    <!-- trailing thought dots -->
+    <circle cx="150" cy="378" r="26"/><circle cx="112" cy="425" r="15"/>
+  </g>
+  <!-- light bulb -->
+  <g transform="translate(268 228)">
+    <path d="M0-78c-40 0-70 30-70 66 0 24 12 40 24 53 9 10 14 19 14 31v8h64v-8c0-12 5-21 14-31 12-13 24-29 24-53 0-36-30-66-70-66z" fill="url(#glow)"/>
+    <rect x="-30" y="86" width="60" height="13" rx="6.5" fill="#7c3aed"/>
+    <rect x="-22" y="104" width="44" height="12" rx="6" fill="#7c3aed"/>
+    <path d="M-16 14l16 18 16-18" fill="none" stroke="#b45309" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>
+    <g stroke="#f59e0b" stroke-width="10" stroke-linecap="round">
+      <path d="M0-112v-20M-62-90l-13-14M62-90l13-14M-92-38h-20M92-38h20"/>
+    </g>
+  </g>
+  <!-- sparkles -->
+  <g fill="#fff">
+    <path d="M420 360l9 22 22 9-22 9-9 22-9-22-22-9 22-9z"/>
+    <path d="M88 112l6 14 14 6-14 6-6 14-6-14-14-6 14-6z" opacity=".85"/>
+  </g>
+</svg>
