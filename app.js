@@ -125,11 +125,10 @@ $('#saveBtn').addEventListener('click', saveIdea);
 textBox.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveIdea(); });
 
 async function saveIdea() {
-  stopListening();
   const text = textBox.value.trim();
   if (!text && !pendingPhoto) { textBox.focus(); return; }
   const idea = {
-    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    id: newId(),
     text: text || 'Photo idea',
     priority: pickedPriority || guessPriority(text) || 2,
     created: Date.now(),
@@ -169,35 +168,196 @@ function shrinkImage(file, max, quality) {
   });
 }
 
-/* voice */
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-$('#micBtn').addEventListener('click', () => rec ? stopListening() : startListening());
-function startListening() {
-  if (!SR) { keyboardDictationHint(); return; }
-  const base = textBox.value ? textBox.value.trimEnd() + ' ' : '';
-  let finalText = '';
-  rec = new SR();
-  rec.lang = navigator.language || 'en-US';
-  rec.continuous = true; rec.interimResults = true;
-  rec.onresult = e => {
-    let interim = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
-      else interim += e.results[i][0].transcript;
-    }
-    textBox.value = base + finalText + interim;
-    textBox.dispatchEvent(new Event('input'));
-  };
-  rec.onerror = e => { if (e.error !== 'aborted' && e.error !== 'no-speech') keyboardDictationHint(); };
-  rec.onend = () => { rec = null; $('#micBtn').classList.remove('listening'); };
-  try { rec.start(); $('#micBtn').classList.add('listening'); }
-  catch { rec = null; keyboardDictationHint(); }
+/* ---------- voice recording ---------- */
+const recBtn = $('#recBtn'), hero = $('.hero'), wave = $('#wave'), ring = $('#ring'), recStatus = $('#recStatus');
+let rec = null; // { stream, recorder, chunks, ctx, analyser, started, raf, timer }
+recBtn.addEventListener('click', () => rec ? stopRecording() : startRecording());
+
+function pickMime() {
+  if (!window.MediaRecorder) return '';
+  for (const t of ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg']) if (MediaRecorder.isTypeSupported(t)) return t;
+  return '';
 }
-function stopListening() { if (rec) { rec.stop(); rec = null; } $('#micBtn').classList.remove('listening'); }
-function keyboardDictationHint() {
-  textBox.focus();
-  showHint('Tap the 🎤 on your keyboard to talk instead.');
+
+async function startRecording() {
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast("This browser can't record audio"); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC(); // created inside the tap so phones allow it
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch {
+    ctx.close();
+    recStatus.textContent = 'Allow microphone access to record';
+    toast('Microphone permission is needed');
+    return;
+  }
+  if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  const mime = pickMime();
+  const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  rec = { stream, recorder, chunks: [], ctx, analyser, started: Date.now(), levels: [] };
+  recorder.ondataavailable = e => { if (e.data && e.data.size) rec && rec.chunks.push(e.data); };
+  recorder.start(1000);
+  if (navigator.vibrate) navigator.vibrate(30);
+  hero.classList.add('recording');
+  $('#micIcon').toggleAttribute('hidden', true); $('#stopIcon').toggleAttribute('hidden', false);
+  recBtn.setAttribute('aria-label', 'Stop recording');
+  wave.hidden = false;
+  drawLoop();
+}
+
+function drawLoop() {
+  if (!rec) return;
+  const { analyser } = rec;
+  const data = new Uint8Array(analyser.fftSize);
+  analyser.getByteTimeDomainData(data);
+  let sum = 0;
+  for (const v of data) { const x = (v - 128) / 128; sum += x * x; }
+  const level = Math.min(1, Math.sqrt(sum / data.length) * 4); // 0..1
+  rec.levels.push(level);
+  if (rec.levels.length > 90) rec.levels.shift();
+  ring.style.transform = `scale(${1 + level * 0.35})`;
+
+  // scrolling level bars
+  const g = wave.getContext('2d'), W = wave.width, H = wave.height;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = '#ef4444';
+  const n = 90, bw = W / n;
+  rec.levels.forEach((l, i) => {
+    const h = Math.max(4, l * H);
+    const x = (n - rec.levels.length + i) * bw;
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x + bw * 0.2, (H - h) / 2, bw * 0.6, h, 3); else g.rect(x + bw * 0.2, (H - h) / 2, bw * 0.6, h);
+    g.fill();
+  });
+  const secs = Math.floor((Date.now() - rec.started) / 1000);
+  recStatus.textContent = `● Recording  ${Math.floor(secs / 60)}:${pad(secs % 60)}  — tap to stop`;
+  rec.raf = requestAnimationFrame(drawLoop);
+}
+
+function stopRecording() {
+  const r = rec; if (!r) return;
+  rec = null;
+  cancelAnimationFrame(r.raf);
+  hero.classList.remove('recording');
+  $('#micIcon').toggleAttribute('hidden', false); $('#stopIcon').toggleAttribute('hidden', true);
+  recBtn.setAttribute('aria-label', 'Start recording');
+  ring.style.transform = '';
+  wave.hidden = true;
+  recStatus.textContent = 'Tap to record an idea';
+  if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+  const duration = Math.round((Date.now() - r.started) / 1000);
+  r.recorder.onstop = async () => {
+    r.stream.getTracks().forEach(t => t.stop());
+    r.ctx.close().catch(() => {});
+    const type = r.recorder.mimeType || (r.chunks[0] && r.chunks[0].type) || 'audio/webm';
+    const audio = new Blob(r.chunks, { type });
+    if (!audio.size) { toast("Didn't catch any audio, try again"); return; }
+    const idea = {
+      id: newId(), text: '', priority: 2, created: Date.now(), due: null,
+      done: false, doneAt: null, snoozeUntil: null, photo: null,
+      audio, duration, transcript: 'pending',
+    };
+    ideas.push(idea);
+    render();
+    await store.put(idea);
+    toast('Voice note saved ✓ Turning it into text…');
+    queueTranscription(idea);
+  };
+  r.recorder.stop();
+}
+
+/* ---------- transcription (on the phone, free) ---------- */
+let worker = null, queue = [], busy = false;
+const progress = new Map(); // id -> status text
+function getWorker() {
+  if (!worker) {
+    worker = new Worker('transcribe-worker.js', { type: 'module' });
+    worker.onmessage = onWorkerMessage;
+    worker.onerror = () => { worker = null; failCurrent('Speech engine failed to start'); };
+  }
+  return worker;
+}
+let current = null;
+function queueTranscription(idea) {
+  if (!queue.some(i => i.id === idea.id) && (!current || current.id !== idea.id)) queue.push(idea);
+  progress.set(idea.id, 'Waiting to turn into text…');
+  pump();
+}
+async function pump() {
+  if (busy || !queue.length) return;
+  busy = true;
+  current = queue.shift();
+  progress.set(current.id, 'Turning speech into text…');
+  render();
+  try {
+    const pcm = await decodeTo16k(current.audio);
+    getWorker().postMessage({ id: current.id, audio: pcm }, [pcm.buffer]);
+  } catch (e) {
+    failCurrent("Couldn't read the recording");
+  }
+}
+async function decodeTo16k(blob) {
+  const buf = await blob.arrayBuffer();
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const decoder = new OAC(1, 16000, 16000);
+  const audio = await new Promise((res, rej) => {
+    const p = decoder.decodeAudioData(buf, res, rej);
+    if (p && p.then) p.then(res, rej);
+  });
+  // already resampled to 16 kHz by the 16 kHz context; mix to mono
+  const out = new Float32Array(audio.length);
+  for (let c = 0; c < audio.numberOfChannels; c++) {
+    const ch = audio.getChannelData(c);
+    for (let i = 0; i < ch.length; i++) out[i] += ch[i] / audio.numberOfChannels;
+  }
+  return out;
+}
+async function onWorkerMessage({ data }) {
+  const idea = ideas.find(i => i.id === data.id);
+  if (data.type === 'loading') {
+    progress.set(data.id, `Getting speech engine ready (first time only)… ${data.percent}%`);
+    updateProgress(data.id);
+    return;
+  }
+  if (data.type === 'working') { progress.set(data.id, 'Turning speech into text…'); updateProgress(data.id); return; }
+  if (data.type === 'done') {
+    progress.delete(data.id);
+    if (idea) {
+      const text = data.text.replace(/^\s*\[.*?\]\s*$/, '').trim(); // drop "[BLANK_AUDIO]" style markers
+      idea.text = text || '';
+      idea.transcript = text ? 'done' : 'empty';
+      const p = guessPriority(text); if (p && idea.priority === 2) idea.priority = p;
+      if (!idea.due) idea.due = guessDue(text);
+      await store.put(idea);
+    }
+  } else if (data.type === 'error') {
+    console.warn('Transcription error:', data.message);
+    progress.delete(data.id);
+    if (idea) { idea.transcript = 'failed'; await store.put(idea); }
+    toast(navigator.onLine ? "Couldn't turn that into text. Tap Try again on the note." : "You're offline. Voice note saved; tap Try again later.");
+  }
+  busy = false; current = null;
+  render();
+  pump();
+}
+async function failCurrent(msg) {
+  if (current) { current.transcript = 'failed'; progress.delete(current.id); await store.put(current); }
+  busy = false; current = null; toast(msg); render(); pump();
+}
+function updateProgress(id) {
+  const n = document.querySelector(`[data-progress="${id}"]`);
+  if (n) n.textContent = progress.get(id) || '';
+}
+
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const audioUrls = new Map();
+function audioUrl(i) {
+  if (!audioUrls.has(i.id)) audioUrls.set(i.id, URL.createObjectURL(i.audio));
+  return audioUrls.get(i.id);
 }
 
 /* ---------- grouping ---------- */
@@ -299,8 +459,19 @@ function card(i) {
   const check = el('button', 'check'); check.setAttribute('aria-label', i.done ? 'Mark not done' : 'Mark done');
   check.onclick = () => toggleDone(i);
   const body = el('div', 'body');
-  body.append(el('div', 'text', i.text));
+  const t = i.transcript;
+  if (i.audio && (t === 'pending' || progress.has(i.id))) {
+    const pn = el('div', 'text pending', progress.get(i.id) || 'Turning speech into text…');
+    pn.dataset.progress = i.id; body.append(pn);
+  } else if (i.audio && !i.text) {
+    body.append(el('div', 'text pending', t === 'failed' ? '🎙️ Voice note (not turned into text yet)' : '🎙️ Voice note (no words heard)'));
+  } else body.append(el('div', 'text', i.text));
+  if (i.audio && t === 'failed') {
+    const r = el('button', 'chip on retry', '🔄 Try again'); r.onclick = () => { i.transcript = 'pending'; queueTranscription(i); render(); };
+    body.append(r);
+  }
   const meta = el('div', 'meta');
+  if (i.audio) meta.append(el('span', '', `🎙️ ${Math.floor((i.duration || 0) / 60)}:${pad((i.duration || 0) % 60)}`));
   meta.append(el('span', '', ['', 'Low', 'Normal', 'High'][i.priority]));
   meta.append(el('span', '', prettyAge(i.created)));
   if (i.due && !i.done) { const d = prettyDue(i.due); meta.append(el('span', d.overdue ? 'overdue' : 'due', d.label)); }
@@ -308,7 +479,8 @@ function card(i) {
   if (i.snoozeUntil && i.snoozeUntil > Date.now() && !i.done) meta.append(el('span', '', '💤 snoozed'));
   body.append(meta);
   if (i.photo) { const img = el('img', 'thumb'); img.src = i.photo; img.alt = ''; body.append(img); }
-  body.addEventListener('click', e => { if (e.target.closest('.actions')) return; openId = openId === i.id ? null : i.id; render(); });
+  if (i.audio) { const au = el('audio'); au.controls = true; au.preload = 'metadata'; au.src = audioUrl(i); body.append(au); }
+  body.addEventListener('click', e => { if (e.target.closest('.actions, audio, .retry')) return; openId = openId === i.id ? null : i.id; render(); });
   if (openId === i.id) body.append(actions(i));
   c.append(check, body);
   return c;
@@ -327,7 +499,7 @@ function actions(i) {
   if (!i.done) btn('💤 Remind me in 3 days', () => { update(i, { snoozeUntil: Date.now() + 3 * DAY }); toast('Will bring it back in 3 days'); });
   btn('✏️ Edit', () => {
     const t = el('textarea', 'edit-text'); t.value = i.text; t.rows = 3;
-    const save = el('button', 'chip on', 'Save'); save.onclick = () => update(i, { text: t.value.trim() || i.text });
+    const save = el('button', 'chip on', 'Save'); save.onclick = () => update(i, { text: t.value.trim() || i.text, transcript: i.audio ? 'done' : i.transcript });
     a.replaceChildren(t, save); t.focus();
   });
   btn('🗑 Delete', async () => {
@@ -368,8 +540,11 @@ const menu = $('#menu');
 $('#menuBtn').onclick = () => { $('#resurfaceDays').value = settings.resurfaceDays; menu.showModal(); };
 $('#closeMenu').onclick = () => menu.close();
 $('#resurfaceDays').onchange = e => { settings.resurfaceDays = +e.target.value; saveSettings(); render(); };
-$('#exportBtn').onclick = () => {
-  const blob = new Blob([JSON.stringify({ app: 'idea-inbox', version: 1, exported: new Date().toISOString(), ideas }, null, 1)], { type: 'application/json' });
+const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+$('#exportBtn').onclick = async () => {
+  const out = [];
+  for (const i of ideas) out.push(i.audio instanceof Blob ? { ...i, audio: await blobToDataURL(i.audio) } : i);
+  const blob = new Blob([JSON.stringify({ app: 'idea-inbox', version: 2, exported: new Date().toISOString(), ideas: out }, null, 1)], { type: 'application/json' });
   const a = el('a'); a.href = URL.createObjectURL(blob); a.download = `idea-inbox-backup-${todayISO()}.json`;
   document.body.append(a); a.click(); a.remove();
 };
@@ -381,7 +556,8 @@ $('#importInput').onchange = async e => {
     const incoming = Array.isArray(data) ? data : data.ideas;
     let added = 0;
     for (const i of incoming) {
-      if (!i || !i.id || !i.text) continue;
+      if (!i || !i.id || (!i.text && !i.audio)) continue;
+      if (typeof i.audio === 'string') i.audio = await (await fetch(i.audio)).blob();
       if (!ideas.some(x => x.id === i.id)) { ideas.push(i); added++; }
       await store.put(ideas.find(x => x.id === i.id));
     }
@@ -396,8 +572,9 @@ $('#importInput').onchange = async e => {
   render();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   const mode = new URLSearchParams(location.search).get('new');
-  if (mode === 'voice') startListening();
-  else if (mode === 'text') textBox.focus();
+  if (mode === 'text') { $('#typeBox').open = true; textBox.focus(); }
+  // Finish any voice notes that weren't turned into text yet (e.g. the app was closed mid-way).
+  ideas.filter(i => i.audio && i.transcript === 'pending').forEach(queueTranscription);
   // Re-check what needs resurfacing whenever the app comes back to the foreground.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

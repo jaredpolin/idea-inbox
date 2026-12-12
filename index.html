@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Idea Inbox</title>
-  <meta name="theme-color" content="#14161a">
+  <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Ideas">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -20,7 +20,20 @@
     <button id="menuBtn" class="icon-btn" aria-label="Menu">⋯</button>
   </header>
 
-  <section class="capture">
+  <section class="hero">
+    <div class="mic-wrap">
+      <div id="ring" class="ring"></div>
+      <button id="recBtn" class="rec-btn" aria-label="Start recording">
+        <svg id="micIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15z"/><path d="M18.5 11.5a.9.9 0 0 0-1.8 0 4.7 4.7 0 0 1-9.4 0 .9.9 0 0 0-1.8 0 6.5 6.5 0 0 0 5.6 6.43V20.5H8.6a.9.9 0 0 0 0 1.8h6.8a.9.9 0 0 0 0-1.8h-2.5v-2.57a6.5 6.5 0 0 0 5.6-6.43z"/></svg>
+        <svg id="stopIcon" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="5" y="5" width="14" height="14" rx="3"/></svg>
+      </button>
+    </div>
+    <div id="recStatus" class="rec-status">Tap to record an idea</div>
+    <canvas id="wave" class="wave" width="600" height="120" hidden></canvas>
+  </section>
+
+  <details class="type-box" id="typeBox">
+    <summary>⌨️ Type it or 📷 snap a photo instead</summary>
     <textarea id="ideaText" rows="2" placeholder="What's the idea? (try “call Mike tomorrow !”)"></textarea>
     <div id="photoPreview" class="photo-preview" hidden>
       <img id="photoImg" alt="">
@@ -28,8 +41,7 @@
     </div>
     <div id="hint" class="hint" hidden></div>
     <div class="capture-row">
-      <button id="micBtn" class="big-btn" aria-label="Speak">🎤<span>Speak</span></button>
-      <label class="big-btn" aria-label="Photo">📷<span>Photo</span>
+      <label class="small-btn">📷 Photo
         <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
       </label>
       <div class="prio-pick" role="radiogroup" aria-label="Priority">
@@ -39,7 +51,7 @@
       </div>
       <button id="saveBtn" class="save-btn">Save</button>
     </div>
-  </section>
+  </details>
 
   <nav class="tabs">
     <button data-view="focus" class="tab on">Focus</button>
@@ -64,7 +76,7 @@
         <option value="7">7 days</option>
       </select>
     </label>
-    <p class="muted">Your ideas are saved only on this phone. Make a backup now and then.</p>
+    <p class="muted">Your ideas and recordings are saved only on this phone. Speech is turned into text on the phone too. Make a backup now and then.</p>
     <button id="exportBtn" class="wide">⬇️ Download backup</button>
     <label class="wide as-btn">⬆️ Restore from backup
       <input id="importInput" type="file" accept="application/json,.json" hidden>
