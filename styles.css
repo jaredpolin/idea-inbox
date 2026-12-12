@@ -30,11 +30,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---- typing box ---- */
 .type-box { margin: 8px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
-.type-box summary { color: var(--muted); font-size: 15px; cursor: pointer; list-style: none; text-align: center; }
-.type-box summary::-webkit-details-marker { display: none; }
-.type-box[open] summary { margin-bottom: 8px; }
-.type-box textarea { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 10px; color: var(--text);
-  font: inherit; font-size: 17px; resize: none; outline: none; min-height: 60px; padding: 10px; }
+.type-box textarea { width: 100%; background: #fff; border: 2px solid var(--line); border-radius: 12px; color: var(--text);
+  font: inherit; font-size: 18px; resize: none; outline: none; min-height: 96px; padding: 14px; display: block; }
+.type-box textarea:focus { border-color: var(--primary); }
 .capture-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 .small-btn { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 15px; }
 .prio-pick { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }

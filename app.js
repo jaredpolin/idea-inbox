@@ -572,7 +572,7 @@ $('#importInput').onchange = async e => {
   render();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   const mode = new URLSearchParams(location.search).get('new');
-  if (mode === 'text') { $('#typeBox').open = true; textBox.focus(); }
+  if (mode === 'text') textBox.focus();
   // Finish any voice notes that weren't turned into text yet (e.g. the app was closed mid-way).
   ideas.filter(i => i.audio && i.transcript === 'pending').forEach(queueTranscription);
   // Re-check what needs resurfacing whenever the app comes back to the foreground.
