@@ -21,11 +21,30 @@ async function tx(mode, fn) {
     t.onerror = () => reject(t.error);
   });
 }
+// Audio is stored as raw bytes, not a Blob: iPhones can lose Blobs kept in browser storage.
+async function toRecord(i) {
+  const r = { ...i };
+  if (i.audio instanceof Blob) { r.audioData = await i.audio.arrayBuffer(); r.audioType = i.audio.type; }
+  delete r.audio;
+  return r;
+}
+function fromRecord(r) {
+  const i = { ...r };
+  if (r.audioData) i.audio = new Blob([r.audioData], { type: r.audioType || 'audio/mp4' });
+  delete i.audioData; delete i.audioType;
+  return i;
+}
 const store = {
-  all: () => tx('readonly', s => s.getAll()),
-  put: idea => tx('readwrite', s => s.put(idea)),
+  all: async () => (await tx('readonly', s => s.getAll())).map(fromRecord),
+  put: async idea => { const rec = await toRecord(idea); return tx('readwrite', s => s.put(rec)); },
   del: id => tx('readwrite', s => s.delete(id)),
 };
+// Save and tell the person loudly if it ever fails.
+async function persist(i) {
+  try { await store.put(i); return true; }
+  catch (e) { console.error(e); toast('⚠️ Could not save that note. Please try again.'); return false; }
+}
+const isOpen = i => !i.done && !i.archived;
 
 /* ---------- settings ---------- */
 const settings = Object.assign({ resurfaceDays: 3, sort: 'date' },
@@ -114,7 +133,9 @@ function setPickerUI(p) {
 document.querySelectorAll('.prio-opt').forEach(b => b.addEventListener('click', () => {
   pickedPriority = +b.dataset.p; setPickerUI(pickedPriority);
 }));
+textBox.value = localStorage.getItem('idea-inbox-draft') || '';
 textBox.addEventListener('input', () => {
+  localStorage.setItem('idea-inbox-draft', textBox.value);
   if (pickedPriority == null) setPickerUI(guessPriority(textBox.value) || 2);
   const due = guessDue(textBox.value);
   showHint(due ? `📅 ${prettyDue(due).label}` : '');
@@ -139,8 +160,8 @@ async function saveIdea() {
   ideas.push(idea);
   textBox.value = ''; pickedPriority = null; setPickerUI(2); showHint(''); clearPhoto();
   render();
-  await store.put(idea);
-  toast('Saved ✓');
+  if (await persist(idea)) toast('Saved ✓');
+  localStorage.removeItem('idea-inbox-draft');
 }
 
 /* photo */
@@ -263,8 +284,7 @@ function stopRecording() {
     };
     ideas.push(idea);
     render();
-    await store.put(idea);
-    toast('Voice note saved ✓ Turning it into text…');
+    if (await persist(idea)) toast('Voice note saved ✓ Turning it into text…');
     queueTranscription(idea);
   };
   r.recorder.stop();
@@ -332,12 +352,12 @@ async function onWorkerMessage({ data }) {
       idea.transcript = text ? 'done' : 'empty';
       const p = guessPriority(text); if (p && idea.priority === 2) idea.priority = p;
       if (!idea.due) idea.due = guessDue(text);
-      await store.put(idea);
+      await persist(idea);
     }
   } else if (data.type === 'error') {
     console.warn('Transcription error:', data.message);
     progress.delete(data.id);
-    if (idea) { idea.transcript = 'failed'; await store.put(idea); }
+    if (idea) { idea.transcript = 'failed'; await persist(idea); }
     toast(navigator.onLine ? "Couldn't turn that into text. Tap Try again on the note." : "You're offline. Voice note saved; tap Try again later.");
   }
   busy = false; current = null;
@@ -345,7 +365,7 @@ async function onWorkerMessage({ data }) {
   pump();
 }
 async function failCurrent(msg) {
-  if (current) { current.transcript = 'failed'; progress.delete(current.id); await store.put(current); }
+  if (current) { current.transcript = 'failed'; progress.delete(current.id); await persist(current); }
   busy = false; current = null; toast(msg); render(); pump();
 }
 function updateProgress(id) {
@@ -362,7 +382,7 @@ function audioUrl(i) {
 
 /* ---------- grouping ---------- */
 function isResurfaced(i, now) {
-  if (i.done) return false;
+  if (!isOpen(i)) return false;
   if (i.snoozeUntil) return now >= i.snoozeUntil;
   return now - i.created >= settings.resurfaceDays * DAY;
 }
@@ -370,7 +390,7 @@ const byPriThenOld = (a, b) => b.priority - a.priority || a.created - b.created;
 
 function focusGroups() {
   const now = Date.now(), today = todayISO(), weekOut = iso(addDays(startOfToday(), 7));
-  const open = ideas.filter(i => !i.done);
+  const open = ideas.filter(isOpen);
   const used = new Set();
   const take = (list) => { list.forEach(i => used.add(i.id)); return list; };
   const groups = [];
@@ -387,7 +407,7 @@ function focusGroups() {
   return groups;
 }
 function allGroups() {
-  const open = ideas.filter(i => !i.done);
+  const open = ideas.filter(isOpen);
   if (settings.sort === 'priority') {
     return [[3, 'High'], [2, 'Normal'], [1, 'Low']]
       .map(([p, t]) => ({ title: t, items: open.filter(i => i.priority === p).sort((a, b) => b.created - a.created) }))
@@ -404,25 +424,29 @@ function allGroups() {
   return [...groups].map(([title, items]) => ({ title, items }));
 }
 function doneGroups() {
-  const done = ideas.filter(i => i.done).sort((a, b) => b.doneAt - a.doneAt);
+  const done = ideas.filter(i => i.done && !i.archived).sort((a, b) => b.doneAt - a.doneAt);
   return done.length ? [{ title: `Finished (${done.length})`, items: done, clearable: true }] : [];
+}
+function archiveGroups() {
+  const arch = ideas.filter(i => i.archived).sort((a, b) => (b.archivedAt || 0) - (a.archivedAt || 0));
+  return arch.length ? [{ title: `Archived (${arch.length})`, items: arch }] : [];
 }
 
 /* ---------- rendering ---------- */
 function render() {
-  const groups = view === 'focus' ? focusGroups() : view === 'all' ? allGroups() : doneGroups();
+  const groups = view === 'focus' ? focusGroups() : view === 'all' ? allGroups() : view === 'done' ? doneGroups() : archiveGroups();
   const list = $('#list'); list.replaceChildren();
   $('#sortRow').hidden = view !== 'all';
   document.querySelectorAll('[data-sort]').forEach(b => b.classList.toggle('on', b.dataset.sort === settings.sort));
 
-  const openCount = ideas.filter(i => !i.done).length;
+  const openCount = ideas.filter(isOpen).length;
   const needs = focusGroups().filter(g => g.alert).reduce((n, g) => n + g.items.length, 0);
   setTabLabel('focus', 'Focus', needs);
   setTabLabel('all', 'All open', openCount);
   if ('setAppBadge' in navigator) (needs ? navigator.setAppBadge(needs) : navigator.clearAppBadge()).catch(() => {});
 
   if (!groups.length) {
-    const msg = view === 'done' ? 'Nothing checked off yet.'
+    const msg = view === 'done' ? 'Nothing checked off yet.' : view === 'archive' ? 'Nothing archived. Open a note and tap 📦 Archive to tuck it away here.'
       : ideas.length ? 'All clear. Nothing needs you right now 🎉' : 'Your ideas will show up here. Type, talk, or snap a photo above.';
     list.append(el('div', 'empty', msg));
     if (view === 'focus' && openCount) {
@@ -436,12 +460,11 @@ function render() {
     const h = el('div', 'group-title' + (g.alert ? ' alert' : ''), g.title);
     list.append(h);
     if (g.clearable) {
-      const c = el('button', 'chip danger', 'Clear all finished');
+      const c = el('button', 'chip', '📦 Archive all finished');
       c.style.marginLeft = '8px';
       c.onclick = async () => {
-        if (!confirm('Delete all finished ideas for good?')) return;
-        for (const i of g.items) await store.del(i.id);
-        ideas = ideas.filter(i => !i.done); render();
+        for (const i of g.items) { i.archived = true; i.archivedAt = Date.now(); await persist(i); }
+        render(); toast('Moved to Archive');
       };
       h.append(c);
     }
@@ -455,7 +478,7 @@ function setTabLabel(v, label, n) {
 }
 
 function card(i) {
-  const c = el('div', `item p${i.priority}` + (i.done ? ' done' : ''));
+  const c = el('div', `item p${i.priority}` + (i.done ? ' done' : '') + (i.archived ? ' archived' : ''));
   const check = el('button', 'check'); check.setAttribute('aria-label', i.done ? 'Mark not done' : 'Mark done');
   check.onclick = () => toggleDone(i);
   const body = el('div', 'body');
@@ -474,15 +497,18 @@ function card(i) {
   if (i.audio) meta.append(el('span', '', `🎙️ ${Math.floor((i.duration || 0) / 60)}:${pad((i.duration || 0) % 60)}`));
   meta.append(el('span', '', ['', 'Low', 'Normal', 'High'][i.priority]));
   meta.append(el('span', '', prettyAge(i.created)));
-  if (i.due && !i.done) { const d = prettyDue(i.due); meta.append(el('span', d.overdue ? 'overdue' : 'due', d.label)); }
-  if (i.done && i.doneAt) meta.append(el('span', '', 'Done ' + prettyAge(i.doneAt)));
-  if (i.snoozeUntil && i.snoozeUntil > Date.now() && !i.done) meta.append(el('span', '', '💤 snoozed'));
+  if (i.due && isOpen(i)) { const d = prettyDue(i.due); meta.append(el('span', d.overdue ? 'overdue' : 'due', d.label)); }
+  if (i.done && i.doneAt) meta.append(el('span', '', '✓ Done ' + prettyAge(i.doneAt)));
+  if (i.archived) meta.append(el('span', '', '📦 Archived'));
+  if (i.snoozeUntil && i.snoozeUntil > Date.now() && isOpen(i)) meta.append(el('span', '', '💤 snoozed'));
   body.append(meta);
   if (i.photo) { const img = el('img', 'thumb'); img.src = i.photo; img.alt = ''; body.append(img); }
   if (i.audio) { const au = el('audio'); au.controls = true; au.preload = 'metadata'; au.src = audioUrl(i); body.append(au); }
   body.addEventListener('click', e => { if (e.target.closest('.actions, audio, .retry')) return; openId = openId === i.id ? null : i.id; render(); });
   if (openId === i.id) body.append(actions(i));
-  c.append(check, body);
+  const more = el('button', 'more', '⋯'); more.setAttribute('aria-label', 'Options');
+  more.onclick = () => { openId = openId === i.id ? null : i.id; render(); };
+  c.append(check, body, more);
   return c;
 }
 
@@ -496,25 +522,30 @@ function actions(i) {
   const date = el('input'); date.type = 'date'; date.value = i.due || ''; date.setAttribute('aria-label', 'Due date');
   date.onchange = () => update(i, { due: date.value || null });
   a.append(date);
-  if (!i.done) btn('💤 Remind me in 3 days', () => { update(i, { snoozeUntil: Date.now() + 3 * DAY }); toast('Will bring it back in 3 days'); });
+  if (i.done) btn('↩️ Not done yet', () => { update(i, { done: false, doneAt: null }); toast('Moved back to your open ideas'); });
+  if (i.archived) btn('📤 Unarchive', () => { update(i, { archived: false, archivedAt: null }); toast('Back in your ideas'); });
+  else btn('📦 Archive', () => { update(i, { archived: true, archivedAt: Date.now() }); openId = null; toast('Archived', 'Undo', () => update(i, { archived: false, archivedAt: null })); });
+  if (isOpen(i)) btn('💤 Remind me in 3 days', () => { update(i, { snoozeUntil: Date.now() + 3 * DAY }); toast('Will bring it back in 3 days'); });
   btn('✏️ Edit', () => {
     const t = el('textarea', 'edit-text'); t.value = i.text; t.rows = 3;
     const save = el('button', 'chip on', 'Save'); save.onclick = () => update(i, { text: t.value.trim() || i.text, transcript: i.audio ? 'done' : i.transcript });
     a.replaceChildren(t, save); t.focus();
   });
   btn('🗑 Delete', async () => {
-    if (!confirm('Delete this idea?')) return;
-    ideas = ideas.filter(x => x.id !== i.id); await store.del(i.id); openId = null; render();
+    if (!confirm('Delete this note forever? This cannot be undone.\n\n(Tip: use Archive to just put it away.)')) return;
+    ideas = ideas.filter(x => x.id !== i.id); openId = null; render();
+    try { await store.del(i.id); } catch { toast('⚠️ Could not delete. Try again.'); }
   }, 'chip danger');
   return a;
 }
 
-async function update(i, changes) { Object.assign(i, changes); await store.put(i); render(); }
+async function update(i, changes) { Object.assign(i, changes); render(); await persist(i); }
 
 async function toggleDone(i) {
   const was = i.done;
+  if (!was) toast('Done ✓ Moved to the Done tab', 'Undo', () => update(i, { done: false, doneAt: null }));
+  else toast('Moved back to your open ideas');
   await update(i, { done: !was, doneAt: was ? null : Date.now() });
-  if (!was) toast('Done ✓', 'Undo', () => update(i, { done: false, doneAt: null }));
 }
 
 /* ---------- tabs, sort, toast ---------- */
@@ -532,7 +563,7 @@ let toastTimer;
 function toast(msg, actionLabel, action) {
   const t = $('#toast'); t.replaceChildren(el('span', '', msg));
   if (actionLabel) { const b = el('button', '', actionLabel); b.onclick = () => { t.hidden = true; action(); }; t.append(b); }
-  t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 3500);
+  t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), actionLabel ? 7000 : 3500);
 }
 
 /* ---------- settings menu, backup ---------- */

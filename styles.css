@@ -48,7 +48,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ---- tabs & list ---- */
 .tabs { display: flex; gap: 6px; padding: 12px 12px 0; border-bottom: 1px solid var(--line); margin: 0 12px; padding: 12px 0 0; }
-.tab { flex: 1; background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 0; color: var(--muted); font-weight: 600; }
+.tab { flex: 1; font-size: 15px; background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 0; color: var(--muted); font-weight: 600; }
 .tab.on { color: var(--text); border-color: var(--primary); }
 .tab .count { font-size: 12px; background: var(--line); color: var(--text); border-radius: 10px; padding: 1px 7px; margin-left: 4px; }
 .sort-row { padding: 10px 16px 0; color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; }
@@ -63,9 +63,9 @@ main { padding: 4px 12px; }
 .item { display: flex; gap: 12px; background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--normal);
   border-radius: 12px; padding: 12px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .item.p1 { border-left-color: var(--low); } .item.p3 { border-left-color: var(--high); }
-.item.done { opacity: .55; } .item.done .text { text-decoration: line-through; }
+.item.done, .item.archived { background: var(--card); } .item.done .text, .item.archived .text { color: var(--muted); }
 .check { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #c4c9d2; background: #fff; margin-top: 1px; display: grid; place-items: center; }
-.item.done .check { background: var(--ok); border-color: var(--ok); }
+.item.done .check { background: var(--primary); border-color: var(--primary); }
 .item.done .check::after { content: "✓"; color: #fff; font-weight: 900; }
 .body { flex: 1; min-width: 0; }
 .text { white-space: pre-wrap; word-wrap: break-word; }
@@ -94,3 +94,4 @@ dialog select { background: #fff; color: var(--text); border: 1px solid var(--li
 .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%);
   background: #111827; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; display: flex; gap: 12px; align-items: center; z-index: 10; }
 .toast button { background: none; border: 0; color: #93c5fd; font-weight: 700; }
+.more { flex: none; align-self: flex-start; background: none; border: 0; font-size: 22px; line-height: 1; color: var(--muted); padding: 0 4px 8px; }
