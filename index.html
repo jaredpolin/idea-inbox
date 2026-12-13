@@ -76,7 +76,18 @@
         <option value="7">7 days</option>
       </select>
     </label>
-    <p class="muted">Your ideas and recordings are saved only on this phone. Speech is turned into text on the phone too. Make a backup now and then.</p>
+    <p class="muted">Your recordings and photos are saved only on this phone. Speech is turned into text on the phone too.</p>
+    <h3>📬 Nightly email</h3>
+    <div id="syncOff">
+      <p class="muted">Paste your GitHub key to get a recap of each day's notes by email at 2 AM. Only the text is copied (to your private repo), never audio or photos.</p>
+      <input id="syncTokenInput" type="password" autocomplete="off" placeholder="Paste key here (starts with github_pat_)" class="key-input">
+      <button id="syncConnect" class="wide primary">Connect</button>
+    </div>
+    <div id="syncOn" hidden>
+      <p id="syncState" class="muted"></p>
+      <button id="syncDisconnect" class="wide">Turn off nightly email copying</button>
+    </div>
+    <h3>Backup</h3>
     <button id="exportBtn" class="wide">⬇️ Download backup</button>
     <label class="wide as-btn">⬆️ Restore from backup
       <input id="importInput" type="file" accept="application/json,.json" hidden>

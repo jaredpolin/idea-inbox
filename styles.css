@@ -95,3 +95,6 @@ dialog select { background: #fff; color: var(--text); border: 1px solid var(--li
   background: #111827; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; display: flex; gap: 12px; align-items: center; z-index: 10; }
 .toast button { background: none; border: 0; color: #93c5fd; font-weight: 700; }
 .more { flex: none; align-self: flex-start; background: none; border: 0; font-size: 22px; line-height: 1; color: var(--muted); padding: 0 4px 8px; }
+dialog h3 { margin: 18px 0 4px; font-size: 16px; }
+.key-input { width: 100%; padding: 12px; border: 2px solid var(--line); border-radius: 10px; font: inherit; font-size: 15px; }
+.key-input:focus { border-color: var(--primary); outline: none; }

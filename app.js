@@ -41,7 +41,8 @@ const store = {
 };
 // Save and tell the person loudly if it ever fails.
 async function persist(i) {
-  try { await store.put(i); return true; }
+  i.syncDirty = true;
+  try { await store.put(i); scheduleSync(); return true; }
   catch (e) { console.error(e); toast('⚠️ Could not save that note. Please try again.'); return false; }
 }
 const isOpen = i => !i.done && !i.archived;
@@ -535,6 +536,7 @@ function actions(i) {
     if (!confirm('Delete this note forever? This cannot be undone.\n\n(Tip: use Archive to just put it away.)')) return;
     ideas = ideas.filter(x => x.id !== i.id); openId = null; render();
     try { await store.del(i.id); } catch { toast('⚠️ Could not delete. Try again.'); }
+    queueRemoteDelete(i);
   }, 'chip danger');
   return a;
 }
@@ -568,7 +570,7 @@ function toast(msg, actionLabel, action) {
 
 /* ---------- settings menu, backup ---------- */
 const menu = $('#menu');
-$('#menuBtn').onclick = () => { $('#resurfaceDays').value = settings.resurfaceDays; menu.showModal(); };
+$('#menuBtn').onclick = () => { $('#resurfaceDays').value = settings.resurfaceDays; showSyncStatus(); menu.showModal(); };
 $('#closeMenu').onclick = () => menu.close();
 $('#resurfaceDays').onchange = e => { settings.resurfaceDays = +e.target.value; saveSettings(); render(); };
 const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
@@ -596,6 +598,107 @@ $('#importInput').onchange = async e => {
   } catch { toast("That file isn't an Idea Inbox backup"); }
 };
 
+
+/* ---------- nightly email: copy note text to your private GitHub repo ---------- */
+// Only text, time, priority and dates are copied. Audio and photos stay on the phone.
+const SYNC_KEY = 'idea-inbox-sync-token';
+const syncRepo = () => localStorage.getItem('idea-inbox-sync-repo') ||
+  `${location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : 'me'}/idea-inbox-data`;
+const syncToken = () => localStorage.getItem(SYNC_KEY);
+const notePath = i => `notes/${iso(new Date(i.created))}/${i.id}.json`;
+const b64 = str => { const bytes = new TextEncoder().encode(str); let bin = ''; bytes.forEach(b => (bin += String.fromCharCode(b))); return btoa(bin); };
+function gh(path, opts = {}) {
+  return fetch(`https://api.github.com/repos/${syncRepo()}/${path}`, {
+    ...opts,
+    headers: { Authorization: `Bearer ${syncToken()}`, Accept: 'application/vnd.github+json', ...(opts.headers || {}) },
+  });
+}
+function noteRecord(i) {
+  return {
+    id: i.id, day: iso(new Date(i.created)), created: new Date(i.created).toISOString(),
+    kind: i.audio ? 'voice' : i.photo ? 'photo' : 'typed',
+    text: i.text || '', priority: i.priority, due: i.due || null,
+    done: !!i.done, archived: !!i.archived,
+  };
+}
+async function pushNote(i) {
+  const path = notePath(i);
+  const body = sha => JSON.stringify({ message: `Note ${i.id}`, content: b64(JSON.stringify(noteRecord(i), null, 1)), ...(sha ? { sha } : {}) });
+  let res = await gh(`contents/${path}`, { method: 'PUT', body: body(i.syncSha) });
+  if (res.status === 409 || res.status === 422) { // out of step: look up the current copy and retry
+    const cur = await gh(`contents/${path}`);
+    const sha = cur.ok ? (await cur.json()).sha : undefined;
+    res = await gh(`contents/${path}`, { method: 'PUT', body: body(sha) });
+  }
+  if (!res.ok) throw new Error('sync ' + res.status);
+  i.syncSha = (await res.json()).content.sha;
+}
+function queueRemoteDelete(i) {
+  if (!i.syncSha) return;
+  const q = JSON.parse(localStorage.getItem('idea-inbox-sync-deletes') || '[]');
+  q.push({ path: notePath(i), sha: i.syncSha });
+  localStorage.setItem('idea-inbox-sync-deletes', JSON.stringify(q));
+  scheduleSync();
+}
+let syncing = null, syncAgain = false, syncTimer = null;
+function scheduleSync() { clearTimeout(syncTimer); syncTimer = setTimeout(runSync, 800); }
+async function runSync() {
+  if (!syncToken() || !navigator.onLine) return;
+  if (syncing) { syncAgain = true; return syncing; }
+  syncing = (async () => {
+    let failed = false;
+    const q = JSON.parse(localStorage.getItem('idea-inbox-sync-deletes') || '[]');
+    while (q.length) {
+      const d = q[0];
+      const res = await gh(`contents/${d.path}`, { method: 'DELETE', body: JSON.stringify({ message: 'Deleted note', sha: d.sha }) }).catch(() => null);
+      if (!res || (!res.ok && res.status !== 404 && res.status !== 409 && res.status !== 422)) { failed = true; break; }
+      q.shift(); localStorage.setItem('idea-inbox-sync-deletes', JSON.stringify(q));
+    }
+    // Wait for voice notes to finish turning into text before copying them.
+    for (const i of ideas.filter(i => i.syncDirty && i.transcript !== 'pending')) {
+      try { await pushNote(i); i.syncDirty = false; await store.put(i); }
+      catch { failed = true; break; }
+    }
+    localStorage.setItem('idea-inbox-sync-status', failed ? 'error' : 'ok');
+    if (menu.open) showSyncStatus();
+  })();
+  await syncing; syncing = null;
+  if (syncAgain) { syncAgain = false; runSync(); }
+}
+window.addEventListener('online', runSync);
+
+function showSyncStatus() {
+  const on = !!syncToken();
+  $('#syncOff').hidden = on; $('#syncOn').hidden = !on;
+  const pending = ideas.filter(i => i.syncDirty).length;
+  $('#syncState').textContent = !on ? '' :
+    localStorage.getItem('idea-inbox-sync-status') === 'error' ? '⚠️ Last copy didn\'t go through. It will retry automatically.' :
+    pending ? `Copying ${pending} note${pending === 1 ? '' : 's'}…` : '✓ Connected. Your notes are copied for the nightly email.';
+}
+$('#syncConnect').onclick = async () => {
+  const token = $('#syncTokenInput').value.trim();
+  if (!token) { $('#syncTokenInput').focus(); return; }
+  localStorage.setItem(SYNC_KEY, token);
+  $('#syncState').textContent = 'Checking…'; $('#syncOn').hidden = false; $('#syncOff').hidden = true;
+  const res = await gh('').catch(() => null);
+  if (!res || !res.ok) {
+    localStorage.removeItem(SYNC_KEY);
+    showSyncStatus();
+    toast(res && (res.status === 401 || res.status === 404) ? "That key didn't work. Check it was copied fully and allows idea-inbox-data." : "Couldn't reach GitHub. Check your connection.");
+    return;
+  }
+  $('#syncTokenInput').value = '';
+  for (const i of ideas) i.syncDirty = true; // copy everything once
+  for (const i of ideas) await store.put(i);
+  toast('Connected ✓ Copying your notes…');
+  showSyncStatus();
+  await runSync();
+};
+$('#syncDisconnect').onclick = () => {
+  if (!confirm('Stop copying notes for the nightly email on this phone?')) return;
+  localStorage.removeItem(SYNC_KEY); showSyncStatus();
+};
+
 /* ---------- start ---------- */
 (async function start() {
   const saved = await store.all();
@@ -606,6 +709,7 @@ $('#importInput').onchange = async e => {
   if (mode === 'text') textBox.focus();
   // Finish any voice notes that weren't turned into text yet (e.g. the app was closed mid-way).
   ideas.filter(i => i.audio && i.transcript === 'pending').forEach(queueTranscription);
+  runSync();
   // Re-check what needs resurfacing whenever the app comes back to the foreground.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
