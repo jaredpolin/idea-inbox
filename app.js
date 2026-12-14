@@ -685,9 +685,12 @@ $('#syncConnect').onclick = async () => {
   const who = await fetch('https://api.github.com/user', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
   if (!who) return fail("Couldn't reach GitHub. Check your internet connection and try again.");
   if (who.status === 401) return fail('GitHub says this token is not valid. It may be cut off when copied, expired, or deleted. Make a new token and paste the whole code.');
+  // Use the account the token belongs to, so the right private repo is found whatever web address the app is opened from.
+  const login = who.ok ? (await who.json()).login : null;
+  if (login) localStorage.setItem('idea-inbox-sync-repo', `${login}/idea-inbox-data`);
   const res = await gh('').catch(() => null);
   if (!res) return fail("Couldn't reach GitHub. Check your internet connection and try again.");
-  if (!res.ok) return fail(`The token works, but it isn't allowed to use the repository "${syncRepo().split('/')[1]}". Edit the token: under Repository access choose "Only select repositories" and pick ${syncRepo().split('/')[1]}. Under Permissions, set Contents to "Read and write".`);
+  if (!res.ok) return fail(`The token works, but it isn't allowed to use the repository "${syncRepo()}" (GitHub answered ${res.status}). Edit the token: under Repository access choose "Only select repositories" and pick ${syncRepo().split('/')[1]}. Under Permissions, set Contents to "Read and write".`);
   $('#syncState').textContent = 'Checking…'; $('#syncOn').hidden = false; $('#syncOff').hidden = true;
   // Make sure it can write, not just read.
   const perms = (await res.json()).permissions;
