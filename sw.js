@@ -1,6 +1,6 @@
 // Keeps the app working with no signal. Bump VERSION when files change.
-const VERSION = 'v13';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'styles.css?v=13', 'app.js?v=13', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'transcribe-worker.js'];
+const VERSION = 'v14';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'styles.css?v=14', 'app.js?v=14', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'transcribe-worker.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))));

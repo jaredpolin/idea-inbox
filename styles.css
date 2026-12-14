@@ -98,3 +98,6 @@ dialog select { background: #fff; color: var(--text); border: 1px solid var(--li
 dialog h3 { margin: 18px 0 4px; font-size: 16px; }
 .key-input { width: 100%; padding: 12px; border: 2px solid var(--line); border-radius: 10px; font: inherit; font-size: 15px; }
 .key-input:focus { border-color: var(--primary); outline: none; }
+.remind-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; padding: 8px 0 4px; }
+.remind-label { font-size: 13px; font-weight: 600; color: var(--text); margin-right: 2px; }
+.chip.remind { border-color: #c4b5fd; color: #6d28d9; background: #f5f3ff; font-weight: 600; }

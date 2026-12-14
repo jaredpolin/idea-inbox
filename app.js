@@ -397,7 +397,9 @@ function focusGroups() {
   const used = new Set();
   const take = (list) => { list.forEach(i => used.add(i.id)); return list; };
   const groups = [];
-  const due = take(open.filter(i => i.due && i.due <= today).sort((a, b) => a.due.localeCompare(b.due) || byPriThenOld(a, b)));
+  const reminders = take(open.filter(i => i.remindAt && i.remindAt > now - 6 * 3600000).sort((a, b) => a.remindAt - b.remindAt));
+  if (reminders.length) groups.push({ title: '⏰ Today\'s focus', items: reminders, alert: true });
+  const due = take(open.filter(i => !used.has(i.id) && i.due && i.due <= today).sort((a, b) => a.due.localeCompare(b.due) || byPriThenOld(a, b)));
   if (due.length) groups.push({ title: 'Due now', items: due, alert: true });
   const back = take(open.filter(i => !used.has(i.id) && isResurfaced(i, now)).sort(byPriThenOld));
   if (back.length) groups.push({ title: `Still not done (${settings.resurfaceDays}+ days)`, items: back, alert: true });
@@ -504,6 +506,10 @@ function card(i) {
   if (i.done && i.doneAt) meta.append(el('span', '', '✓ Done ' + prettyAge(i.doneAt)));
   if (i.archived) meta.append(el('span', '', '📦 Archived'));
   if (i.snoozeUntil && i.snoozeUntil > Date.now() && isOpen(i)) meta.append(el('span', '', '💤 snoozed'));
+  if (i.remindAt && isOpen(i)) {
+    const at = new Date(i.remindAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    meta.append(el('span', i.remindAt <= Date.now() ? 'overdue' : 'due', (i.remindAt <= Date.now() ? '⏰ Was due ' : '⏰ Reminder ') + at));
+  }
   body.append(meta);
   if (i.photo) { const img = el('img', 'thumb'); img.src = i.photo; img.alt = ''; body.append(img); }
   if (i.audio) { const au = el('audio'); au.controls = true; au.preload = 'metadata'; au.src = audioUrl(i); body.append(au); }
@@ -528,6 +534,15 @@ function actions(i) {
   if (i.done) btn('↩️ Not done yet', () => { update(i, { done: false, doneAt: null }); toast('Moved back to your open ideas'); });
   if (i.archived) btn('📤 Unarchive', () => { update(i, { archived: false, archivedAt: null }); toast('Back in your ideas'); });
   else btn('📦 Archive', () => { update(i, { archived: true, archivedAt: Date.now() }); openId = null; toast('Archived', 'Undo', () => update(i, { archived: false, archivedAt: null })); });
+  if (isOpen(i)) {
+    const row = el('div', 'remind-row');
+    row.append(el('span', 'remind-label', '⏰ Ping me in'));
+    [[10, '10 min'], [30, '30 min'], [60, '1 hr'], [120, '2 hr'], [180, '3 hr']].forEach(([m, t]) => {
+      const b = el('button', 'chip remind', t); b.onclick = () => setReminder(i, m); row.append(b);
+    });
+    if (i.remindAt && i.remindAt > Date.now()) { const c = el('button', 'chip', 'Clear'); c.onclick = () => update(i, { remindAt: null }); row.append(c); }
+    a.append(row);
+  }
   if (isOpen(i)) btn('💤 Remind me in 3 days', () => { update(i, { snoozeUntil: Date.now() + 3 * DAY }); toast('Will bring it back in 3 days'); });
   btn('✏️ Edit', () => {
     const t = el('textarea', 'edit-text'); t.value = i.text; t.rows = 3;
@@ -755,6 +770,31 @@ $('#emailTodayBtn').onclick = () => {
   location.href = `mailto:?subject=${encodeURIComponent(`💡 My ideas from ${day} (${todays.length})`)}&body=${encodeURIComponent(body)}`;
 };
 
+/* ---------- focus reminders: start a timer in the iPhone Clock app via the "Idea Timer" shortcut ---------- */
+const TIMER_SHORTCUT = 'Idea Timer';
+async function setReminder(i, minutes) {
+  await update(i, { remindAt: Date.now() + minutes * 60000, remindMinutes: minutes });
+  scheduleInAppPings();
+  const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document;
+  if (isApple) {
+    location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(TIMER_SHORTCUT)}&input=text&text=${minutes}`;
+  } else {
+    toast(`⏰ Set for ${minutes >= 60 ? minutes / 60 + ' hr' : minutes + ' min'}. The app pings you if it's open.`);
+  }
+}
+// Backup: if the app happens to be open when a reminder is due, ping inside the app too.
+const pingTimers = new Map();
+function scheduleInAppPings() {
+  pingTimers.forEach(clearTimeout); pingTimers.clear();
+  for (const i of ideas.filter(i => isOpen(i) && i.remindAt && i.remindAt > Date.now())) {
+    pingTimers.set(i.id, setTimeout(() => {
+      if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+      render();
+      alert(`⏰ Time for: ${i.text || 'your voice note'}`);
+    }, Math.min(i.remindAt - Date.now(), 2 ** 31 - 1)));
+  }
+}
+
 /* ---------- start ---------- */
 (async function start() {
   const saved = await store.all();
@@ -767,6 +807,7 @@ $('#emailTodayBtn').onclick = () => {
   ideas.filter(i => i.audio && i.transcript === 'pending').forEach(queueTranscription);
   runSync();
   // Re-check what needs resurfacing whenever the app comes back to the foreground.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+  scheduleInAppPings();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); scheduleInAppPings(); } });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
