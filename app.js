@@ -608,7 +608,7 @@ const syncToken = () => localStorage.getItem(SYNC_KEY);
 const notePath = i => `notes/${iso(new Date(i.created))}/${i.id}.json`;
 const b64 = str => { const bytes = new TextEncoder().encode(str); let bin = ''; bytes.forEach(b => (bin += String.fromCharCode(b))); return btoa(bin); };
 function gh(path, opts = {}) {
-  return fetch(`https://api.github.com/repos/${syncRepo()}/${path}`, {
+  return fetch(`https://api.github.com/repos/${syncRepo()}${path ? '/' + path : ''}`, {
     ...opts,
     headers: { Authorization: `Bearer ${syncToken()}`, Accept: 'application/vnd.github+json', ...(opts.headers || {}) },
   });
