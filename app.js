@@ -676,17 +676,22 @@ function showSyncStatus() {
     pending ? `Copying ${pending} note${pending === 1 ? '' : 's'}…` : '✓ Connected. Your notes are copied for the nightly email.';
 }
 $('#syncConnect').onclick = async () => {
-  const token = $('#syncTokenInput').value.trim();
+  // Keep only characters a GitHub token can contain (drops stray spaces, line breaks, invisible characters).
+  const token = $('#syncTokenInput').value.replace(/[^A-Za-z0-9_]/g, '');
   if (!token) { $('#syncTokenInput').focus(); return; }
+  const fail = msg => { localStorage.removeItem(SYNC_KEY); showSyncStatus(); $('#syncState').textContent = ''; alert(msg); };
+  if (!/^(github_pat_|ghp_)/.test(token)) return fail("That doesn't look like a GitHub token. It should start with github_pat_. Copy the whole code again and paste it.");
   localStorage.setItem(SYNC_KEY, token);
-  $('#syncState').textContent = 'Checking…'; $('#syncOn').hidden = false; $('#syncOff').hidden = true;
+  const who = await fetch('https://api.github.com/user', { headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+  if (!who) return fail("Couldn't reach GitHub. Check your internet connection and try again.");
+  if (who.status === 401) return fail('GitHub says this token is not valid. It may be cut off when copied, expired, or deleted. Make a new token and paste the whole code.');
   const res = await gh('').catch(() => null);
-  if (!res || !res.ok) {
-    localStorage.removeItem(SYNC_KEY);
-    showSyncStatus();
-    toast(res && (res.status === 401 || res.status === 404) ? "That token didn't work. Check it was copied fully and allows idea-inbox-data." : "Couldn't reach GitHub. Check your connection.");
-    return;
-  }
+  if (!res) return fail("Couldn't reach GitHub. Check your internet connection and try again.");
+  if (!res.ok) return fail(`The token works, but it isn't allowed to use the repository "${syncRepo().split('/')[1]}". Edit the token: under Repository access choose "Only select repositories" and pick ${syncRepo().split('/')[1]}. Under Permissions, set Contents to "Read and write".`);
+  $('#syncState').textContent = 'Checking…'; $('#syncOn').hidden = false; $('#syncOff').hidden = true;
+  // Make sure it can write, not just read.
+  const perms = (await res.json()).permissions;
+  if (perms && !perms.push) return fail('The token can see the repository but can\'t save to it. Edit the token: under Permissions, set Contents to "Read and write".');
   $('#syncTokenInput').value = '';
   for (const i of ideas) i.syncDirty = true; // copy everything once
   for (const i of ideas) await store.put(i);
