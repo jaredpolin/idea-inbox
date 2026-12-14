@@ -605,6 +605,12 @@ function toast(msg, actionLabel, action) {
 const menu = $('#menu');
 $('#menuBtn').onclick = () => { $('#resurfaceDays').value = settings.resurfaceDays; showSyncStatus(); menu.showModal(); };
 $('#closeMenu').onclick = () => menu.close();
+function applyTextSize() {
+  document.documentElement.className = settings.textSize || '';
+  document.querySelectorAll('#sizePick .chip').forEach(b => b.classList.toggle('on', b.dataset.size === (settings.textSize || '')));
+}
+document.querySelectorAll('#sizePick .chip').forEach(b => b.addEventListener('click', () => { settings.textSize = b.dataset.size; saveSettings(); applyTextSize(); }));
+applyTextSize();
 $('#resurfaceDays').onchange = e => { settings.resurfaceDays = +e.target.value; saveSettings(); render(); };
 const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
 $('#exportBtn').onclick = async () => {

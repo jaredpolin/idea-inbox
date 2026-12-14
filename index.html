@@ -12,7 +12,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="styles.css?v=15">
+  <script>try{var z=JSON.parse(localStorage.getItem("idea-inbox-settings")||"{}").textSize;if(z)document.documentElement.className=z}catch(e){}</script>
+  <link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
   <header class="top">
@@ -72,6 +73,12 @@
   <dialog id="menu">
     <h2>Settings</h2>
     <button id="emailTodayBtn" class="wide primary">📧 Email today's notes</button>
+    <div class="row">Text size</div>
+    <div class="size-pick" id="sizePick">
+      <button class="chip" data-size="">Big</button>
+      <button class="chip" data-size="text-xl">Bigger</button>
+      <button class="chip" data-size="text-xxl">Biggest</button>
+    </div>
     <label class="row">Resurface open ideas after
       <select id="resurfaceDays">
         <option value="1">1 day</option><option value="2">2 days</option>
@@ -100,6 +107,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
