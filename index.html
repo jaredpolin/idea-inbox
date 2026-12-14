@@ -12,7 +12,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
   <header class="top">
@@ -48,6 +48,7 @@
         <button data-p="2" class="prio-opt on">Normal</button>
         <button data-p="3" class="prio-opt">High</button>
       </div>
+      <button id="goalBtn" class="small-btn goal-btn" type="button">🎯 Goal</button>
       <button id="saveBtn" class="save-btn">Save</button>
     </div>
   </section>
@@ -55,6 +56,7 @@
   <nav class="tabs">
     <button data-view="focus" class="tab on">Focus</button>
     <button data-view="all" class="tab">All open</button>
+    <button data-view="goals" class="tab">Goals</button>
     <button data-view="done" class="tab">Done</button>
     <button data-view="archive" class="tab">Archive</button>
   </nav>
@@ -98,6 +100,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>

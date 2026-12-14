@@ -46,6 +46,7 @@ async function persist(i) {
   catch (e) { console.error(e); toast('⚠️ Could not save that note. Please try again.'); return false; }
 }
 const isOpen = i => !i.done && !i.archived;
+const isDaily = i => isOpen(i) && !i.goal; // long-term goals live in their own tab
 
 /* ---------- settings ---------- */
 const settings = Object.assign({ resurfaceDays: 3, sort: 'date' },
@@ -109,6 +110,7 @@ function guessDue(text) {
   }
   return null;
 }
+const guessGoal = text => /\b(long[- ]term|my goal|goal is|lifetime goal|bucket list|one day i want)\b/i.test(text);
 function guessPriority(text) {
   const s = text.toLowerCase();
   if (/!|\b(urgent|asap|important|critical|high priority|must|deadline)\b/.test(s)) return 3;
@@ -120,7 +122,8 @@ function guessPriority(text) {
 let ideas = [];
 let view = 'focus';
 let openId = null;          // which card is expanded
-let pickedPriority = null;  // null = let the app guess
+let pickedPriority = null;
+let goalPicked = false;  // null = let the app guess
 let pendingPhoto = null;
 
 // If the page and this script ever come from different app versions, a missing button
@@ -146,6 +149,7 @@ textBox.addEventListener('input', () => {
 function showHint(msg) { const h = $('#hint'); h.textContent = msg; h.hidden = !msg; }
 
 $('#saveBtn').addEventListener('click', saveIdea);
+$('#goalBtn').addEventListener('click', () => { goalPicked = !goalPicked; $('#goalBtn').classList.toggle('on', goalPicked); });
 textBox.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveIdea(); });
 
 async function saveIdea() {
@@ -155,13 +159,14 @@ async function saveIdea() {
     id: newId(),
     text: text || 'Photo idea',
     priority: pickedPriority || guessPriority(text) || 2,
+    goal: goalPicked || guessGoal(text),
     created: Date.now(),
     due: guessDue(text),
     done: false, doneAt: null, snoozeUntil: null,
     photo: pendingPhoto,
   };
   ideas.push(idea);
-  textBox.value = ''; pickedPriority = null; setPickerUI(2); showHint(''); clearPhoto();
+  textBox.value = ''; pickedPriority = null; setPickerUI(2); goalPicked = false; $('#goalBtn').classList.remove('on'); showHint(''); clearPhoto();
   render();
   if (await persist(idea)) toast('Saved ✓');
   localStorage.removeItem('idea-inbox-draft');
@@ -355,6 +360,7 @@ async function onWorkerMessage({ data }) {
       idea.transcript = text ? 'done' : 'empty';
       const p = guessPriority(text); if (p && idea.priority === 2) idea.priority = p;
       if (!idea.due) idea.due = guessDue(text);
+      if (guessGoal(text)) idea.goal = true;
       await persist(idea);
     }
   } else if (data.type === 'error') {
@@ -385,7 +391,7 @@ function audioUrl(i) {
 
 /* ---------- grouping ---------- */
 function isResurfaced(i, now) {
-  if (!isOpen(i)) return false;
+  if (!isDaily(i)) return false;
   if (i.snoozeUntil) return now >= i.snoozeUntil;
   return now - i.created >= settings.resurfaceDays * DAY;
 }
@@ -393,7 +399,7 @@ const byPriThenOld = (a, b) => b.priority - a.priority || a.created - b.created;
 
 function focusGroups() {
   const now = Date.now(), today = todayISO(), weekOut = iso(addDays(startOfToday(), 7));
-  const open = ideas.filter(isOpen);
+  const open = ideas.filter(isDaily);
   const used = new Set();
   const take = (list) => { list.forEach(i => used.add(i.id)); return list; };
   const groups = [];
@@ -412,7 +418,7 @@ function focusGroups() {
   return groups;
 }
 function allGroups() {
-  const open = ideas.filter(isOpen);
+  const open = ideas.filter(isDaily);
   if (settings.sort === 'priority') {
     return [[3, 'High'], [2, 'Normal'], [1, 'Low']]
       .map(([p, t]) => ({ title: t, items: open.filter(i => i.priority === p).sort((a, b) => b.created - a.created) }))
@@ -432,6 +438,10 @@ function doneGroups() {
   const done = ideas.filter(i => i.done && !i.archived).sort((a, b) => b.doneAt - a.doneAt);
   return done.length ? [{ title: `Finished (${done.length})`, items: done, clearable: true }] : [];
 }
+function goalGroups() {
+  const goals = ideas.filter(i => isOpen(i) && i.goal).sort((a, b) => b.priority - a.priority || a.created - b.created);
+  return goals.length ? [{ title: `🎯 Long-term goals (${goals.length})`, items: goals }] : [];
+}
 function archiveGroups() {
   const arch = ideas.filter(i => i.archived).sort((a, b) => (b.archivedAt || 0) - (a.archivedAt || 0));
   return arch.length ? [{ title: `Archived (${arch.length})`, items: arch }] : [];
@@ -439,19 +449,20 @@ function archiveGroups() {
 
 /* ---------- rendering ---------- */
 function render() {
-  const groups = view === 'focus' ? focusGroups() : view === 'all' ? allGroups() : view === 'done' ? doneGroups() : archiveGroups();
+  const groups = view === 'focus' ? focusGroups() : view === 'all' ? allGroups() : view === 'goals' ? goalGroups() : view === 'done' ? doneGroups() : archiveGroups();
   const list = $('#list'); list.replaceChildren();
   $('#sortRow').hidden = view !== 'all';
   document.querySelectorAll('[data-sort]').forEach(b => b.classList.toggle('on', b.dataset.sort === settings.sort));
 
-  const openCount = ideas.filter(isOpen).length;
+  const openCount = ideas.filter(isDaily).length;
   const needs = focusGroups().filter(g => g.alert).reduce((n, g) => n + g.items.length, 0);
   setTabLabel('focus', 'Focus', needs);
   setTabLabel('all', 'All open', openCount);
+  setTabLabel('goals', 'Goals', ideas.filter(i => isOpen(i) && i.goal).length);
   if ('setAppBadge' in navigator) (needs ? navigator.setAppBadge(needs) : navigator.clearAppBadge()).catch(() => {});
 
   if (!groups.length) {
-    const msg = view === 'done' ? 'Nothing checked off yet.' : view === 'archive' ? 'Nothing archived. Open a note and tap 📦 Archive to tuck it away here.'
+    const msg = view === 'done' ? 'Nothing checked off yet.' : view === 'goals' ? 'No long-term goals yet. Tap 🎯 Goal before saving, or open a note\'s ⋯ and tap 🎯 Make long-term goal.' : view === 'archive' ? 'Nothing archived. Open a note and tap 📦 Archive to tuck it away here.'
       : ideas.length ? 'All clear. Nothing needs you right now 🎉' : 'Your ideas will show up here. Type, talk, or snap a photo above.';
     list.append(el('div', 'empty', msg));
     if (view === 'focus' && openCount) {
@@ -505,6 +516,7 @@ function card(i) {
   if (i.due && isOpen(i)) { const d = prettyDue(i.due); meta.append(el('span', d.overdue ? 'overdue' : 'due', d.label)); }
   if (i.done && i.doneAt) meta.append(el('span', '', '✓ Done ' + prettyAge(i.doneAt)));
   if (i.archived) meta.append(el('span', '', '📦 Archived'));
+  if (i.goal) meta.append(el('span', 'goal-tag', '🎯 Goal'));
   if (i.snoozeUntil && i.snoozeUntil > Date.now() && isOpen(i)) meta.append(el('span', '', '💤 snoozed'));
   if (i.remindAt && isOpen(i)) {
     const at = new Date(i.remindAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -532,6 +544,10 @@ function actions(i) {
   date.onchange = () => update(i, { due: date.value || null });
   a.append(date);
   if (i.done) btn('↩️ Not done yet', () => { update(i, { done: false, doneAt: null }); toast('Moved back to your open ideas'); });
+  if (isOpen(i)) {
+    if (i.goal) btn('📋 Move to daily list', () => { update(i, { goal: false }); toast('Moved to your daily list'); });
+    else btn('🎯 Make long-term goal', () => { update(i, { goal: true }); openId = null; toast('Moved to Goals 🎯'); });
+  }
   if (i.archived) btn('📤 Unarchive', () => { update(i, { archived: false, archivedAt: null }); toast('Back in your ideas'); });
   else btn('📦 Archive', () => { update(i, { archived: true, archivedAt: Date.now() }); openId = null; toast('Archived', 'Undo', () => update(i, { archived: false, archivedAt: null })); });
   if (isOpen(i)) {
@@ -543,7 +559,7 @@ function actions(i) {
     if (i.remindAt && i.remindAt > Date.now()) { const c = el('button', 'chip', 'Clear'); c.onclick = () => update(i, { remindAt: null }); row.append(c); }
     a.append(row);
   }
-  if (isOpen(i)) btn('💤 Remind me in 3 days', () => { update(i, { snoozeUntil: Date.now() + 3 * DAY }); toast('Will bring it back in 3 days'); });
+  if (isDaily(i)) btn('💤 Remind me in 3 days', () => { update(i, { snoozeUntil: Date.now() + 3 * DAY }); toast('Will bring it back in 3 days'); });
   btn('✏️ Edit', () => {
     const t = el('textarea', 'edit-text'); t.value = i.text; t.rows = 3;
     const save = el('button', 'chip on', 'Save'); save.onclick = () => update(i, { text: t.value.trim() || i.text, transcript: i.audio ? 'done' : i.transcript });
@@ -635,7 +651,7 @@ function noteRecord(i) {
     id: i.id, day: iso(new Date(i.created)), created: new Date(i.created).toISOString(),
     kind: i.audio ? 'voice' : i.photo ? 'photo' : 'typed',
     text: i.text || '', priority: i.priority, due: i.due || null,
-    done: !!i.done, archived: !!i.archived,
+    done: !!i.done, archived: !!i.archived, goal: !!i.goal,
   };
 }
 async function pushNote(i) {

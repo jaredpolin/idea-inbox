@@ -101,3 +101,7 @@ dialog h3 { margin: 18px 0 4px; font-size: 16px; }
 .remind-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; padding: 8px 0 4px; }
 .remind-label { font-size: 13px; font-weight: 600; color: var(--text); margin-right: 2px; }
 .chip.remind { border-color: #c4b5fd; color: #6d28d9; background: #f5f3ff; font-weight: 600; }
+.goal-btn.on { background: #f5f3ff; border-color: #7c3aed; color: #6d28d9; font-weight: 700; }
+.goal-tag { color: #6d28d9; font-weight: 600; }
+.tabs { gap: 2px; } .tab { font-size: 14px; padding: 10px 2px; white-space: nowrap; }
+.tab .count { margin-left: 3px; padding: 1px 6px; }
