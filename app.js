@@ -123,7 +123,9 @@ let openId = null;          // which card is expanded
 let pickedPriority = null;  // null = let the app guess
 let pendingPhoto = null;
 
-const $ = s => document.querySelector(s);
+// If the page and this script ever come from different app versions, a missing button
+// must never stop your notes from showing: fall back to a harmless stand-in element.
+const $ = s => document.querySelector(s) || document.createElement('div');
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 /* ---------- capture ---------- */
