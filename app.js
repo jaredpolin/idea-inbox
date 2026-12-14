@@ -667,6 +667,34 @@ async function runSync() {
 }
 window.addEventListener('online', runSync);
 
+// Bring back any notes that are in the private repo but not on this phone (e.g. after reinstalling the app).
+async function restoreFromRepo() {
+  try {
+    const repo = await (await gh('')).json();
+    const tree = await gh(`git/trees/${repo.default_branch || 'main'}?recursive=1`);
+    if (!tree.ok) return 0;
+    const paths = (await tree.json()).tree.map(t => t.path).filter(p => /^notes\/\d{4}-\d\d-\d\d\/[^/]+\.json$/.test(p));
+    let added = 0;
+    for (const path of paths) {
+      const id = path.split('/').pop().replace(/\.json$/, '');
+      if (ideas.some(i => i.id === id)) continue;
+      const res = await gh(`contents/${path}`);
+      if (!res.ok) continue;
+      const meta = await res.json();
+      const n = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(meta.content.replace(/\s/g, '')), c => c.charCodeAt(0))));
+      const idea = {
+        id: n.id || id, text: n.text || (n.kind === 'voice' ? '🎙️ Voice note (recording was only on the old install)' : ''),
+        priority: n.priority || 2, created: Date.parse(n.created) || Date.now(), due: n.due || null,
+        done: !!n.done, doneAt: n.done ? Date.parse(n.created) : null, archived: !!n.archived, archivedAt: n.archived ? Date.now() : null,
+        snoozeUntil: null, photo: null, syncSha: meta.sha, syncDirty: false,
+      };
+      ideas.push(idea); await store.put(idea); added++;
+    }
+    if (added) render();
+    return added;
+  } catch (e) { console.warn('restore failed', e); return 0; }
+}
+
 function showSyncStatus() {
   const on = !!syncToken();
   $('#syncOff').hidden = on; $('#syncOn').hidden = !on;
@@ -696,6 +724,8 @@ $('#syncConnect').onclick = async () => {
   const perms = (await res.json()).permissions;
   if (perms && !perms.push) return fail('The token can see the repository but can\'t save to it. Edit the token: under Permissions, set Contents to "Read and write".');
   $('#syncTokenInput').value = '';
+  const restored = await restoreFromRepo();
+  if (restored) toast(`Restored ${restored} note${restored === 1 ? '' : 's'} from your private copy`);
   for (const i of ideas) i.syncDirty = true; // copy everything once
   for (const i of ideas) await store.put(i);
   toast('Connected ✓ Copying your notes…');
