@@ -707,6 +707,22 @@ $('#syncDisconnect').onclick = () => {
   localStorage.removeItem(SYNC_KEY); showSyncStatus();
 };
 
+/* ---------- one-tap email of today's notes (opens your mail app, nothing else needed) ---------- */
+$('#emailTodayBtn').onclick = () => {
+  const t0 = +startOfToday();
+  const todays = ideas.filter(i => i.created >= t0).sort((a, b) => a.created - b.created);
+  const day = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+  if (!todays.length) { toast('No notes yet today'); return; }
+  const line = i => {
+    const t = new Date(i.created).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const text = i.text || (i.audio ? '(voice note, not turned into text yet)' : '(photo)');
+    const extra = [i.priority === 3 ? 'High priority' : '', i.due ? prettyDue(i.due).label : '', i.done ? 'Done' : ''].filter(Boolean).join(', ');
+    return `${t}  ${text}${extra ? `  [${extra}]` : ''}`;
+  };
+  const body = `My ideas from ${day}\n\n` + todays.map(line).join('\n');
+  location.href = `mailto:?subject=${encodeURIComponent(`💡 My ideas from ${day} (${todays.length})`)}&body=${encodeURIComponent(body)}`;
+};
+
 /* ---------- start ---------- */
 (async function start() {
   const saved = await store.all();
