@@ -684,7 +684,7 @@ $('#syncConnect').onclick = async () => {
   if (!res || !res.ok) {
     localStorage.removeItem(SYNC_KEY);
     showSyncStatus();
-    toast(res && (res.status === 401 || res.status === 404) ? "That key didn't work. Check it was copied fully and allows idea-inbox-data." : "Couldn't reach GitHub. Check your connection.");
+    toast(res && (res.status === 401 || res.status === 404) ? "That token didn't work. Check it was copied fully and allows idea-inbox-data." : "Couldn't reach GitHub. Check your connection.");
     return;
   }
   $('#syncTokenInput').value = '';
